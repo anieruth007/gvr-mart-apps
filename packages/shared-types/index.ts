@@ -1,6 +1,7 @@
 export type Role = 'CONSUMER' | 'DELIVERY_PARTNER' | 'ADMIN';
 
 export type OrderStatus =
+  | 'AWAITING_PAYMENT'
   | 'PLACED'
   | 'CONFIRMED'
   | 'PREPARING'
@@ -11,6 +12,9 @@ export type OrderStatus =
   | 'CANCELLED'
   | 'REFUND_PENDING'
   | 'REFUNDED';
+
+export type PaymentMethod = 'COD' | 'ONLINE';
+export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
 
 export type BulkEnquiryStatus = 'NEW' | 'QUOTED' | 'ACCEPTED' | 'REJECTED' | 'CONVERTED' | 'CANCELLED';
 export type QuotationStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED';
@@ -110,6 +114,9 @@ export interface OrderDto {
   deliveryFee: string;
   total: string;
   isBulk: boolean;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  cancelReason?: string | null;
   placedAt: string;
   deliveredAt?: string | null;
   items: OrderItemDto[];
@@ -162,4 +169,18 @@ export interface BulkEnquiryDto {
   status: BulkEnquiryStatus;
   items: BulkEnquiryItemDto[];
   quotations: QuotationDto[];
+}
+
+export interface PaymentConfigDto {
+  onlinePaymentEnabled: boolean;
+  provider: 'razorpay';
+}
+
+export interface PaymentStatusDto {
+  orderId: string;
+  orderNumber: string;
+  status: OrderStatus;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  canRetry: boolean;
 }

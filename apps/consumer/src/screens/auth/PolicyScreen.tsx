@@ -13,7 +13,7 @@ const TERMS = `Last updated: ${new Date().toLocaleDateString('en-IN', { year: 'n
 GVR Mart is a quick-commerce grocery delivery service. By creating an account, you agree to these Terms & Conditions.
 
 2. Orders & Payment
-Orders are currently accepted on a Cash on Delivery basis. Prices, discounts, and delivery fees are shown at checkout before you place an order. We reserve the right to cancel an order if an item becomes unavailable after ordering.
+You can pay online (UPI, cards, net banking, wallets) through our payment partner Razorpay, or choose Cash on Delivery. Online orders that are not paid within 30 minutes are cancelled automatically. Refunds for cancelled online orders go back to the original payment method within 5–7 working days. Prices, discounts, and delivery fees are shown at checkout before you place an order. We reserve the right to cancel an order if an item becomes unavailable after ordering.
 
 3. Delivery
 We aim to deliver within the estimated time shown at checkout, but delivery times may vary due to weather, traffic, or other factors outside our control.

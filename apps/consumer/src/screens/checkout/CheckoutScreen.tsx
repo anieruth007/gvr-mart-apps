@@ -1,10 +1,11 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import type { AddressDto, OrderDto } from '@gvr-mart/shared-types';
+import type { AddressDto, OrderDto, PaymentMethod } from '@gvr-mart/shared-types';
 import { colors, radii, shadow, typography, fontFamily } from '@gvr-mart/theme';
 import { api, ApiError } from '../../api/client';
+import { getPaymentConfig, payForOrder } from '../../api/payments';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
@@ -17,6 +18,17 @@ export function CheckoutScreen({ navigation }: any) {
   const [couponCode, setCouponCode] = useState('');
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [onlineEnabled, setOnlineEnabled] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
+
+  useEffect(() => {
+    getPaymentConfig()
+      .then((cfg) => {
+        setOnlineEnabled(cfg.onlinePaymentEnabled);
+        if (cfg.onlinePaymentEnabled) setPaymentMethod('ONLINE');
+      })
+      .catch(() => setOnlineEnabled(false));
+  }, []);
 
   // useFocusEffect (not a mount-only useEffect) so a newly saved address shows up immediately
   // when the user returns here from AddAddressScreen, instead of needing to leave and re-enter.
@@ -55,8 +67,14 @@ export function CheckoutScreen({ navigation }: any) {
         addressId: selectedAddressId,
         slotType: 'ASAP',
         couponCode: couponCode.trim() || undefined,
+        paymentMethod,
       });
       await refresh();
+      if (paymentMethod === 'ONLINE') {
+        // Whatever happens in the payment page, the tracking screen shows the result and offers a
+        // retry if the payment didn't go through.
+        await payForOrder(order.id).catch(() => undefined);
+      }
       navigation.replace('OrderTracking', { orderId: order.id });
     } catch (e) {
       setError(e instanceof ApiError ? e.messages[0] : 'Could not place order');
@@ -122,19 +140,61 @@ export function CheckoutScreen({ navigation }: any) {
         </View>
       </View>
 
-      <View style={styles.codNote}>
-        <Ionicons name="cash-outline" size={14} color={colors.ink} />
-        <Text style={styles.codNoteText}>Cash on Delivery — online payment is coming in a future update.</Text>
-      </View>
+      <Text style={styles.sectionLabel}>Payment</Text>
+      {onlineEnabled && (
+        <PaymentOption
+          icon="card-outline"
+          title="Pay online"
+          subtitle="UPI, cards, net banking, wallets · secured by Razorpay"
+          selected={paymentMethod === 'ONLINE'}
+          onPress={() => setPaymentMethod('ONLINE')}
+        />
+      )}
+      <PaymentOption
+        icon="cash-outline"
+        title="Cash on Delivery"
+        subtitle="Pay when your order arrives"
+        selected={paymentMethod === 'COD'}
+        onPress={() => setPaymentMethod('COD')}
+      />
 
       {error && <Text style={styles.error}>{error}</Text>}
 
-      <Button label="Place Order" onPress={placeOrder} loading={placing} disabled={!selectedAddressId} style={{ marginTop: 8 }} />
+      <Button label={paymentMethod === 'ONLINE' ? 'Proceed to Pay' : 'Place Order'} onPress={placeOrder} loading={placing} disabled={!selectedAddressId} style={{ marginTop: 8 }} />
     </ScreenContainer>
   );
 }
 
+function PaymentOption(props: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  subtitle: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={[styles.paymentCard, props.selected && styles.addressCardActive]}
+      onPress={props.onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: props.selected }}
+    >
+      <Ionicons name={props.icon} size={18} color={props.selected ? colors.blueDeep : colors.inkSoft} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.addressLabel}>{props.title}</Text>
+        <Text style={styles.addressLine}>{props.subtitle}</Text>
+      </View>
+      <Ionicons
+        name={props.selected ? 'radio-button-on' : 'radio-button-off'}
+        size={18}
+        color={props.selected ? colors.blue : colors.faint}
+      />
+    </TouchableOpacity>
+  );
+}
+
 const styles = StyleSheet.create({
+  paymentCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderRadius: radii.md - 2, padding: 14, marginBottom: 10, borderWidth: 1.5, borderColor: 'transparent', ...shadow.card },
   sectionLabel: { fontSize: 12, fontFamily: fontFamily.bodyExtraBold, color: colors.inkSoft, marginTop: 18, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.6 },
   addressCard: { backgroundColor: colors.white, borderRadius: radii.md - 2, padding: 14, marginBottom: 10, borderWidth: 1.5, borderColor: 'transparent', ...shadow.card },
   addressCardActive: { borderColor: colors.blue },
@@ -153,7 +213,5 @@ const styles = StyleSheet.create({
   couponNote: { fontFamily: fontFamily.body, fontSize: 10.5, color: colors.faint, marginTop: 2 },
   totalLabel: { fontFamily: fontFamily.bodyBold, fontSize: 15, color: colors.ink },
   totalValue: { fontFamily: fontFamily.bodyExtraBold, fontSize: 15, color: colors.blueDeep },
-  codNote: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, backgroundColor: colors.mangoSoft, borderRadius: radii.sm, padding: 12 },
-  codNoteText: { flex: 1, fontFamily: fontFamily.body, fontSize: 11.5, color: colors.ink },
   error: { color: colors.tomato, fontFamily: fontFamily.bodyMedium, fontSize: 12.5, marginTop: 12 },
 });

@@ -4,6 +4,7 @@ import type { OrderStatus } from '@gvr-mart/shared-types';
 import { colors, fontFamily } from '@gvr-mart/theme';
 
 const STATUS_COLOR: Record<OrderStatus, string> = {
+  AWAITING_PAYMENT: colors.mango,
   PLACED: colors.mango,
   CONFIRMED: colors.blue,
   PREPARING: colors.blue,
@@ -17,6 +18,7 @@ const STATUS_COLOR: Record<OrderStatus, string> = {
 };
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
+  AWAITING_PAYMENT: 'Payment pending',
   PLACED: 'Placed',
   CONFIRMED: 'Confirmed',
   PREPARING: 'Preparing',

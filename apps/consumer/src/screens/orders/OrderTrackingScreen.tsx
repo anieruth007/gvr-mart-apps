@@ -4,7 +4,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import type { OrderDto, OrderStatus } from '@gvr-mart/shared-types';
 import { colors, radii, shadow, typography, fontFamily } from '@gvr-mart/theme';
-import { api } from '../../api/client';
+import { api, ApiError } from '../../api/client';
+import { payForOrder } from '../../api/payments';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -23,6 +24,8 @@ export function OrderTrackingScreen({ route, navigation }: any) {
   const { orderId } = route.params;
   const [order, setOrder] = useState<OrderDto | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api.get<OrderDto>(`/orders/${orderId}`).then(setOrder);
@@ -32,9 +35,24 @@ export function OrderTrackingScreen({ route, navigation }: any) {
 
   if (!order) return <ScreenContainer><Text>Loading...</Text></ScreenContainer>;
 
+  const awaitingPayment = order.status === 'AWAITING_PAYMENT';
   const isTerminalFailure = ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(order.status);
   const currentIndex = TIMELINE.findIndex((t) => t.status === order.status);
-  const canCancel = ['PLACED', 'CONFIRMED', 'PREPARING', 'PACKED'].includes(order.status);
+  const canCancel = ['AWAITING_PAYMENT', 'PLACED', 'CONFIRMED', 'PREPARING', 'PACKED'].includes(order.status);
+
+  const payNow = async () => {
+    setPayError(null);
+    setPaying(true);
+    try {
+      const result = await payForOrder(orderId);
+      if (result.status === 'AWAITING_PAYMENT') setPayError('Payment was not completed. You can try again.');
+      load();
+    } catch (e) {
+      setPayError(e instanceof ApiError ? e.messages[0] : 'Could not start payment');
+    } finally {
+      setPaying(false);
+    }
+  };
 
   const cancelOrder = async () => {
     setCancelling(true);
@@ -56,7 +74,16 @@ export function OrderTrackingScreen({ route, navigation }: any) {
         <StatusBadge status={order.status} />
       </View>
 
-      {!isTerminalFailure ? (
+      {awaitingPayment ? (
+        <View style={styles.cancelledBox}>
+          <Text style={styles.payTitle}>Payment pending</Text>
+          <Text style={styles.cancelledText}>
+            Your items are reserved. Complete the payment within 30 minutes, or the order will be cancelled automatically.
+          </Text>
+          {payError && <Text style={styles.payError}>{payError}</Text>}
+          <Button label={`Pay ₹${order.total} now`} onPress={payNow} loading={paying} style={{ marginTop: 12 }} />
+        </View>
+      ) : !isTerminalFailure ? (
         <View style={styles.timeline}>
           {TIMELINE.map((step, idx) => {
             const done = idx <= currentIndex;
@@ -75,7 +102,11 @@ export function OrderTrackingScreen({ route, navigation }: any) {
       ) : (
         <View style={styles.cancelledBox}>
           <Text style={styles.cancelledText}>
-            {order.status === 'CANCELLED' ? (order as any).cancelReason || 'This order was cancelled.' : 'This order is being refunded.'}
+            {order.status === 'CANCELLED'
+              ? order.cancelReason || 'This order was cancelled.'
+              : order.status === 'REFUNDED'
+                ? `₹${order.total} has been refunded to your original payment method.`
+                : `Your refund of ₹${order.total} is on its way. It usually reaches your account in 5–7 working days.`}
           </Text>
         </View>
       )}
@@ -103,6 +134,7 @@ export function OrderTrackingScreen({ route, navigation }: any) {
         <SummaryRow label="Discount" value={`-₹${order.discount}`} />
         <SummaryRow label="Delivery fee" value={`₹${order.deliveryFee}`} />
         <SummaryRow label="Total" value={`₹${order.total}`} bold />
+        <SummaryRow label="Payment" value={paymentLabel(order)} />
       </View>
 
       {canCancel && (
@@ -110,6 +142,20 @@ export function OrderTrackingScreen({ route, navigation }: any) {
       )}
     </ScreenContainer>
   );
+}
+
+function paymentLabel(order: OrderDto) {
+  if (order.paymentMethod === 'COD') return order.paymentStatus === 'PAID' ? 'Cash · paid' : 'Cash on Delivery';
+  switch (order.paymentStatus) {
+    case 'PAID':
+      return 'Paid online';
+    case 'REFUNDED':
+      return 'Refunded';
+    case 'FAILED':
+      return 'Online · not completed';
+    default:
+      return 'Online · pending';
+  }
 }
 
 function SummaryRow({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
@@ -134,6 +180,8 @@ const styles = StyleSheet.create({
   timelineLabel: { fontFamily: fontFamily.bodyMedium, fontSize: 13, color: colors.faint, paddingBottom: 20, marginLeft: 10 },
   timelineLabelDone: { color: colors.ink, fontFamily: fontFamily.bodyBold },
   cancelledBox: { backgroundColor: colors.mangoSoft, borderRadius: radii.sm, padding: 14, marginBottom: 20 },
+  payTitle: { fontFamily: fontFamily.bodyBold, fontSize: 14, color: colors.ink, marginBottom: 4 },
+  payError: { color: colors.tomato, fontFamily: fontFamily.bodyMedium, fontSize: 12, marginTop: 8 },
   cancelledText: { fontFamily: fontFamily.body, fontSize: 12.5, color: colors.ink },
   otpNote: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.blueSoft, borderRadius: radii.sm, padding: 12, marginBottom: 20 },
   otpNoteText: { flex: 1, fontFamily: fontFamily.bodyMedium, fontSize: 12, color: colors.blueDeep },
