@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radii, shadow, typography, fontFamily } from '@gvr-mart/theme';
@@ -6,21 +6,63 @@ import { ScreenContainer } from '../../components/ScreenContainer';
 import { Button } from '../../components/Button';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../api/client';
+import {
+  authorizeWithTruecaller,
+  getTruecallerAvailability,
+  type TruecallerAvailability,
+} from '../../../modules/truecaller-auth';
 
 export function PhoneEntryScreen({ navigation }: any) {
   const [phone, setPhone] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { sendOtp } = useAuth();
+  const [info, setInfo] = useState<string | null>(null);
+  const [truecaller, setTruecaller] = useState<TruecallerAvailability>({ canVerifyNumbers: false, canOneTap: false });
+  const [tcLoading, setTcLoading] = useState(false);
+  const { sendOtp, loginWithTruecallerCode } = useAuth();
+
+  useEffect(() => {
+    getTruecallerAvailability().then(setTruecaller);
+  }, []);
+
+  const digits = phone.replace(/\D/g, '');
+
+  const handleTruecaller = async () => {
+    setError(null);
+    setInfo(null);
+    if (!agreed) {
+      setError('Please accept the Terms & Conditions and Privacy Policy first.');
+      return;
+    }
+    setTcLoading(true);
+    try {
+      const result = await authorizeWithTruecaller();
+      if (result.type === 'authorized') {
+        await loginWithTruecallerCode(result.authorizationCode, result.codeVerifier);
+      } else if (result.type === 'verificationRequired') {
+        setInfo('Enter your mobile number below and we will verify it.');
+      }
+      // 'failed' usually means the sheet was dismissed: the number field below still works.
+    } catch (e) {
+      setError(e instanceof ApiError ? e.messages[0] : 'Truecaller login failed. Please use your mobile number.');
+    } finally {
+      setTcLoading(false);
+    }
+  };
 
   const handleContinue = async () => {
     setError(null);
-    const normalized = phone.startsWith('+91') ? phone : `+91${phone}`;
+    const normalized = `+91${digits}`;
+    if (truecaller.canVerifyNumbers) {
+      // Free verification through Truecaller (missed call or OTP); falls back to WhatsApp there.
+      navigation.navigate('VerifyNumber', { phone: normalized });
+      return;
+    }
     setLoading(true);
     try {
-      const { devOtp } = await sendOtp(normalized);
-      navigation.navigate('OtpVerify', { phone: normalized, devOtp });
+      const res = await sendOtp(normalized);
+      navigation.navigate('OtpVerify', { phone: normalized, devOtp: res.devOtp, channel: res.channel });
     } catch (e) {
       setError(e instanceof ApiError ? e.messages[0] : 'Could not send OTP');
     } finally {
@@ -40,13 +82,29 @@ export function PhoneEntryScreen({ navigation }: any) {
       </View>
 
       <Text style={[typography.h1, styles.title]}>Farm-fresh, delivered in 30 minutes.</Text>
-      <Text style={styles.subtitle}>Enter your mobile number to continue</Text>
+      {truecaller.canOneTap ? (
+        <>
+          <Button
+            label="Continue with Truecaller"
+            onPress={handleTruecaller}
+            loading={tcLoading}
+            style={{ marginBottom: 18 }}
+          />
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>or use your mobile number</Text>
+            <View style={styles.dividerLine} />
+          </View>
+        </>
+      ) : (
+        <Text style={styles.subtitle}>Enter your mobile number to continue</Text>
+      )}
 
       <View style={styles.inputRow}>
         <Text style={styles.prefix}>+91</Text>
         <TextInput
           value={phone}
-          onChangeText={setPhone}
+          onChangeText={(t) => setPhone(t.replace(/\D/g, ''))}
           placeholder="98765 43210"
           placeholderTextColor={colors.muted}
           keyboardType="phone-pad"
@@ -71,9 +129,10 @@ export function PhoneEntryScreen({ navigation }: any) {
         </Text>
       </TouchableOpacity>
 
+      {info && <Text style={styles.info}>{info}</Text>}
       {error && <Text style={styles.error}>{error}</Text>}
 
-      <Button label="Continue" onPress={handleContinue} loading={loading} disabled={phone.length < 10 || !agreed} style={{ marginTop: 20 }} />
+      <Button label="Continue" onPress={handleContinue} loading={loading} disabled={digits.length !== 10 || !agreed} style={{ marginTop: 20 }} />
     </ScreenContainer>
   );
 }
@@ -103,6 +162,10 @@ const styles = StyleSheet.create({
   },
   prefix: { fontFamily: fontFamily.bodyBold, fontSize: 15, color: colors.ink, marginRight: 10 },
   input: { flex: 1, fontFamily: fontFamily.body, fontSize: 16, color: colors.ink },
+  info: { color: colors.blueDeep, fontFamily: fontFamily.bodyMedium, fontSize: 12.5, marginTop: 10 },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 18 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
+  dividerText: { fontFamily: fontFamily.body, fontSize: 12, color: colors.inkSoft },
   error: { color: colors.tomato, fontFamily: fontFamily.bodyMedium, fontSize: 12.5, marginTop: 10 },
   consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 20 },
   checkbox: {

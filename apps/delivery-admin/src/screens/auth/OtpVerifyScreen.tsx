@@ -33,7 +33,7 @@ export function OtpVerifyScreen({ route }: any) {
       {devOtp && (
         <View style={styles.devHint}>
           <Text style={styles.devHintText}>
-            Preview build — SMS isn't wired up yet. Your code is <Text style={styles.devHintCode}>{devOtp}</Text>
+            Development server — WhatsApp isn't configured. Your code is <Text style={styles.devHintCode}>{devOtp}</Text>
           </Text>
         </View>
       )}

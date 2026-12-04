@@ -6,9 +6,18 @@ import { api, configureApiClient } from '../api/client';
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
-  sendOtp: (phone: string) => Promise<{ devOtp: string }>;
+  sendOtp: (phone: string) => Promise<SendOtpResult>;
   verifyOtp: (phone: string, code: string) => Promise<void>;
+  loginWithTruecallerCode: (authorizationCode: string, codeVerifier: string) => Promise<void>;
+  loginWithTruecallerToken: (phone: string, accessToken: string, name: string) => Promise<void>;
   logout: () => Promise<void>;
+}
+
+export interface SendOtpResult {
+  channel: 'whatsapp' | 'dev';
+  expiresInMinutes: number;
+  /** Only present when the backend runs with OTP_DEV_MODE (local development). */
+  devOtp?: string;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -55,16 +64,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
-  const sendOtp = async (phone: string) => {
-    const res = await api.post<{ devOtp: string }>('/auth/send-otp', { phone, context: 'CONSUMER' });
-    return res;
-  };
-
-  const verifyOtp = async (phone: string, code: string) => {
-    const res = await api.post<AuthResponse>('/auth/verify-otp', { phone, code });
+  const startSession = async (res: AuthResponse) => {
     tokensRef.current = { accessToken: res.accessToken, refreshToken: res.refreshToken };
     setUser(res.user);
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(res));
+  };
+
+  const sendOtp = (phone: string) =>
+    api.post<SendOtpResult>('/auth/send-otp', { phone, context: 'CONSUMER' });
+
+  const verifyOtp = async (phone: string, code: string) => {
+    await startSession(await api.post<AuthResponse>('/auth/verify-otp', { phone, code }));
+  };
+
+  const loginWithTruecallerCode = async (authorizationCode: string, codeVerifier: string) => {
+    await startSession(
+      await api.post<AuthResponse>('/auth/truecaller/oauth', { authorizationCode, codeVerifier, context: 'CONSUMER' }),
+    );
+  };
+
+  const loginWithTruecallerToken = async (phone: string, accessToken: string, name: string) => {
+    await startSession(
+      await api.post<AuthResponse>('/auth/truecaller/verify', { phone, accessToken, name, context: 'CONSUMER' }),
+    );
   };
 
   const logout = async () => {
@@ -74,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, sendOtp, verifyOtp, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, sendOtp, verifyOtp, loginWithTruecallerCode, loginWithTruecallerToken, logout }}>
       {children}
     </AuthContext.Provider>
   );

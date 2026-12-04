@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { CartProvider } from '../context/CartContext';
 import { PhoneEntryScreen } from '../screens/auth/PhoneEntryScreen';
 import { OtpVerifyScreen } from '../screens/auth/OtpVerifyScreen';
+import { VerifyNumberScreen } from '../screens/auth/VerifyNumberScreen';
 import { PolicyScreen } from '../screens/auth/PolicyScreen';
 import { MainTabs } from './MainTabs';
 import { ProductDetailScreen } from '../screens/product/ProductDetailScreen';
@@ -40,6 +41,7 @@ function AuthNavigator() {
   return (
     <AuthStack.Navigator screenOptions={{ headerShown: false }}>
       <AuthStack.Screen name="PhoneEntry" component={PhoneEntryScreen} />
+      <AuthStack.Screen name="VerifyNumber" component={VerifyNumberScreen} />
       <AuthStack.Screen name="OtpVerify" component={OtpVerifyScreen} />
       <AuthStack.Screen name="Policy" component={PolicyScreen} />
     </AuthStack.Navigator>
