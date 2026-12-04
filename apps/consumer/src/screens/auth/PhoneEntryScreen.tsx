@@ -62,7 +62,7 @@ export function PhoneEntryScreen({ navigation }: any) {
     setLoading(true);
     try {
       const res = await sendOtp(normalized);
-      navigation.navigate('OtpVerify', { phone: normalized, devOtp: res.devOtp, channel: res.channel });
+      navigation.navigate('OtpVerify', { phone: normalized, devOtp: res.devOtp, channel: res.channel, smsAvailable: res.smsAvailable });
     } catch (e) {
       setError(e instanceof ApiError ? e.messages[0] : 'Could not send OTP');
     } finally {

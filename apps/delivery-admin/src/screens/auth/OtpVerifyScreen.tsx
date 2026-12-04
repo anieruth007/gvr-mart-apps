@@ -44,6 +44,8 @@ export function OtpVerifyScreen({ route }: any) {
         placeholder="••••••"
         placeholderTextColor={colors.muted}
         keyboardType="number-pad"
+        autoComplete="sms-otp"
+        textContentType="oneTimeCode"
         maxLength={6}
         style={styles.otpInput}
       />

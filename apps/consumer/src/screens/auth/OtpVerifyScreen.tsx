@@ -7,8 +7,17 @@ import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../api/client';
 
 export function OtpVerifyScreen({ route }: any) {
-  const { phone, notice } = route.params as { phone: string; devOtp?: string; channel?: string; notice?: string };
+  const { phone, notice } = route.params as {
+    phone: string;
+    devOtp?: string;
+    channel?: 'whatsapp' | 'sms' | 'dev';
+    smsAvailable?: boolean;
+    notice?: string;
+  };
   const [devOtp, setDevOtp] = useState<string | undefined>(route.params?.devOtp);
+  const [channel, setChannel] = useState(route.params?.channel ?? 'whatsapp');
+  const [smsAvailable, setSmsAvailable] = useState(Boolean(route.params?.smsAvailable));
+  const [sendingSms, setSendingSms] = useState(false);
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,11 +33,30 @@ export function OtpVerifyScreen({ route }: any) {
   const resend = async () => {
     setError(null);
     try {
-      const res = await sendOtp(phone);
+      const res = await sendOtp(phone, channel === 'sms' ? 'sms' : 'whatsapp');
       setDevOtp(res.devOtp);
+      setChannel(res.channel);
+      setSmsAvailable(Boolean(res.smsAvailable));
       setResendIn(30);
     } catch (e) {
       setError(e instanceof ApiError ? e.messages[0] : 'Could not resend the code');
+    }
+  };
+
+  // Available straight away: no need to wait for the WhatsApp resend timer.
+  const sendBySms = async () => {
+    setError(null);
+    setSendingSms(true);
+    try {
+      const res = await sendOtp(phone, 'sms');
+      setChannel(res.channel);
+      setSmsAvailable(false);
+      setCode('');
+      setResendIn(30);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.messages[0] : 'Could not send the SMS');
+    } finally {
+      setSendingSms(false);
     }
   };
 
@@ -49,7 +77,9 @@ export function OtpVerifyScreen({ route }: any) {
       <Text style={[typography.h1, styles.title]}>Verify your number</Text>
       {notice && <Text style={styles.notice}>{notice}</Text>}
       <Text style={styles.subtitle}>
-        {devOtp ? `Enter the code for ${phone}` : `Enter the 6-digit code we sent on WhatsApp to ${phone}`}
+        {devOtp
+          ? `Enter the code for ${phone}`
+          : `Enter the 6-digit code we sent ${channel === 'sms' ? 'by SMS' : 'on WhatsApp'} to ${phone}`}
       </Text>
 
       {devOtp && (
@@ -66,6 +96,8 @@ export function OtpVerifyScreen({ route }: any) {
         placeholder="••••••"
         placeholderTextColor={colors.muted}
         keyboardType="number-pad"
+        autoComplete="sms-otp"
+        textContentType="oneTimeCode"
         maxLength={6}
         style={styles.otpInput}
       />
@@ -73,6 +105,12 @@ export function OtpVerifyScreen({ route }: any) {
       {error && <Text style={styles.error}>{error}</Text>}
 
       <Button label="Verify & Continue" onPress={handleVerify} loading={loading} disabled={code.length < 4} style={{ marginTop: 20 }} />
+
+      {smsAvailable && (
+        <TouchableOpacity onPress={sendBySms} disabled={sendingSms} style={styles.resendRow}>
+          <Text style={styles.resendText}>{sendingSms ? 'Sending SMS…' : "No WhatsApp? Send the code by SMS"}</Text>
+        </TouchableOpacity>
+      )}
 
       <TouchableOpacity onPress={resend} disabled={resendIn > 0} style={styles.resendRow}>
         <Text style={[styles.resendText, resendIn > 0 && { color: colors.faint }]}>

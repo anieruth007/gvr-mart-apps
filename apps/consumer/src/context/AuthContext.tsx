@@ -6,7 +6,7 @@ import { api, configureApiClient } from '../api/client';
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
-  sendOtp: (phone: string) => Promise<SendOtpResult>;
+  sendOtp: (phone: string, channel?: 'whatsapp' | 'sms') => Promise<SendOtpResult>;
   verifyOtp: (phone: string, code: string) => Promise<void>;
   loginWithTruecallerCode: (authorizationCode: string, codeVerifier: string) => Promise<void>;
   loginWithTruecallerToken: (phone: string, accessToken: string, name: string) => Promise<void>;
@@ -14,8 +14,10 @@ interface AuthContextValue {
 }
 
 export interface SendOtpResult {
-  channel: 'whatsapp' | 'dev';
+  channel: 'whatsapp' | 'sms' | 'dev';
   expiresInMinutes: number;
+  /** True when the code went by WhatsApp and SMS can be requested instead. */
+  smsAvailable?: boolean;
   /** Only present when the backend runs with OTP_DEV_MODE (local development). */
   devOtp?: string;
 }
@@ -70,8 +72,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(res));
   };
 
-  const sendOtp = (phone: string) =>
-    api.post<SendOtpResult>('/auth/send-otp', { phone, context: 'CONSUMER' });
+  const sendOtp = (phone: string, channel?: 'whatsapp' | 'sms') =>
+    api.post<SendOtpResult>('/auth/send-otp', { phone, context: 'CONSUMER', channel });
 
   const verifyOtp = async (phone: string, code: string) => {
     await startSession(await api.post<AuthResponse>('/auth/verify-otp', { phone, code }));

@@ -45,7 +45,7 @@ export function VerifyNumberScreen({ route, navigation }: any) {
     setError(null);
     try {
       const res = await sendOtp(phone);
-      navigation.replace('OtpVerify', { phone, devOtp: res.devOtp, channel: res.channel, notice: reason });
+      navigation.replace('OtpVerify', { phone, devOtp: res.devOtp, channel: res.channel, smsAvailable: res.smsAvailable, notice: reason });
     } catch (e) {
       if (mounted.current) setError(e instanceof ApiError ? e.messages[0] : 'Could not send the code on WhatsApp');
     } finally {
